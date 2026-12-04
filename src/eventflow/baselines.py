@@ -15,7 +15,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from eventflow.config import EVENT_COL, ID_COL, N_CLASSES
+from eventflow.config import EVENT_COL, ID_COL, N_CLASSES, RANDOM_STATE
 from eventflow.data import column_groups, encode_events
 
 
@@ -103,6 +103,46 @@ class NGram:
         codes = encode_events(data[EVENT_COL]).astype(np.int64)
         context = self._context(codes, examples["last_row"].to_numpy(), self.order)
         return self.table_[context]#question ends with TEMP  →  row 12  →  COOLING 59%, RECOVERY 34%, ...
+
+    def rollout(self, data, examples, n_steps=20, n_samples=1, greedy=False, seed=RANDOM_STATE):
+        """Write the next `n_steps` events after each example's history, one at a time.
+
+        Each step looks up the chances after the last `order` events, picks the next event at random
+        with those chances (or always the most likely one if greedy=True), adds it to the history and
+        repeats. Returns event codes, shape (len(examples) * n_samples, n_steps); the n_samples
+        continuations of one example are next to each other.
+        Example (order=1): history ... TEMP -> chances after TEMP -> picks COOLING -> chances after
+        COOLING -> picks RECOVERY -> ...
+        """
+        codes = encode_events(data[EVENT_COL]).astype(np.int64)
+        # for data row 4: TEMP_WARNING (12)     row 8: COOLING_ACTIVATED (2)
+            #      row 5: RECOVERY      (9)     row 9: TEMP_WARNING     (12)
+        rows = np.repeat(examples["last_row"].to_numpy(), n_samples) #[5, 9]  →  rows = [5, 5, 5, 9, 9, 9] so we generate 3 differ 20 sequencce events
+        k = self.order # eg 2
+        # the last k events of every history, oldest first (k=2: [TEMP, RECOVERY])
+        #init 3 row for each pattern, first pattern is 12,9 then seond pattern is  2,12
+        if k:
+            window = np.stack([codes[rows - back] for back in range(k - 1, -1, -1)], axis=1) # 1 step back then 0 step back for k =2 => back = 1 then [4, 4, 4, 8, 8, 8] = [12, 12, 12, 2, 2, 2], back = 0 then [5, 5, 5, 9, 9, 9] = [9, 9, 9, 12, 12, 12]
+        else:
+            window = np.zeros((len(rows), 0), dtype=np.int64)
+        weights = N_CLASSES ** np.arange(k - 1, -1, -1)          # same pattern numbers as _context (hahsing/get the row for the pattern [12, 9] @ [14, 1] = 12 × 14 + 9 × 1 = 177: TEMP → RECOVERY = row 177 , [ 2, 12] @ [14, 1] = 2 × 14 + 12 × 1 = 40: COOLING → TEMP = row 40)
+        rng = np.random.default_rng(seed)
+        out = np.empty((len(rows), n_steps), dtype=np.int64) # an empty table to write events(in this eg 6 rows × 20 columns, real is 3,900 rows × 20 columns )
+        for step in range(n_steps):
+            chances = self.table_[window @ weights] # Look up the chances
+            # COOLING_ACTIVATED (code 2):  0.20
+            # LOAD_INCREASE     (code 6):  0.30
+            # ROUTINE_CHECK     (code 10): 0.50
+            #window = [[12, 9], [12, 9], [12, 9],[ 2, 12], [ 2, 12], [ 2, 12]] →  rows[177, 177, 177, 40, 40, 40]  →  both get the chances above
+            if greedy:
+                nxt = chances.argmax(axis=1) # the highest chance → [10, 10] (ROUTINE, ROUTINE)
+            else:                                               
+                u = rng.random(len(rows))[:, None] # one random number between 0 and 1 per future, whichever piece the point lands in gets picked:0.62 → ROUTINE (code 10), 0.18 → COOLING (code 2)
+                nxt = np.minimum((chances.cumsum(axis=1) < u).sum(axis=1), N_CLASSES - 1) #[10, 2, 6, 3, 12, 9] for first step
+            out[:, step] = nxt #put [10, 2, 6, 3, 12, 9] in the first column of the prediction(first pred for 6 rows)
+            if k:                                               # slide: drop the oldest, add the new one
+                window = np.concatenate([window[:, 1:], nxt[:, None]], axis=1) # update the window add the new predtion col into the old col
+        return out
 
 class CurrentRowLR:
     """The course template's baseline: logistic regression on the last observed row only.
