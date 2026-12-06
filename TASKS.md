@@ -28,7 +28,7 @@ These define the shared interface for everything after, so they should be **reus
       share the final models' files via Drive for the error analysis.
 
 ### B
-- [ ] **Baselines** (`notebooks/03_baselines.ipynb`, through the shared interface): uniform,
+- [x] **Baselines** (`notebooks/03_baselines.ipynb`, through the shared interface): uniform,
       class prior, transition table (smoothing tuned on fold 0), template LR (current row only),
       last-3-events n-gram. Experiment: transition table trained on all events vs. on test-like
       cuts only. All on the 5 folds, logged to `experiments/results.csv`. No test labels.
@@ -52,6 +52,15 @@ These define the shared interface for everything after, so they should be **reus
 
 - [ ] Each model is tuned on fold 0, compared on all 5 folds, and every run is logged with its
       out-of-fold predictions saved.
+- [x] **B:** LightGBM + feature-group ablation (`src/eventflow/lgbm.py`, `07_lightgbm`). Final
+      LightGBM uses counts + since + timing + sensors: 1.4801 ± 0.0026 (5 folds).
+- [x] **A, step 1:** sequence data pipeline (`src/eventflow/sequences.py`, `11_sequences_check`):
+      windows of the last L events up to `last_row`, per-step inputs, scalers fitted on training
+      folds only, no-future and hand checks.
+- [ ] **A, step 2:** GRU (`12_gru`): tuned on fold 0, 5 folds, logged, predictions saved.
+- [ ] **A, step 3:** Transformer or TCN (`13_transformer`): same procedure.
+- [ ] **A, step 4:** deep ablations (context length, no sensors, no time gaps, one component off).
+- [ ] **A, step 5:** hand the log rows and saved predictions to B (Drive) for the comparison.
 - [ ] End of Phase 2: walk each other through your models and features (oral-exam prep).
 
 ## Phase 3: Analysis and generation
@@ -59,17 +68,21 @@ These define the shared interface for everything after, so they should be **reus
 ### A
 - [ ] Train a reduced event (+ time-gap) model for rollouts.
 - [ ] Sample several continuations per held-out prefix (temperature/top-k sampling, not greedy).
+      Use the same signature as B's n-gram generator, `rollout(data, examples, n_steps, n_samples,
+      greedy, seed)` -> event codes of shape (len(examples) * n_samples, n_steps), so B's
+      diagnostics in `10_generation` compare both generators without changes.
 - [ ] Re-check "loss by prefix length" (02_validation, Section 3) for the long-context deep models:
       if they improve with longer prefixes, compare the primary metric with the length-matched one.
 
 ### B
-- [ ] Run the generation diagnostics on the rollouts, with an n-gram generator as a reference;
-      build the summary table, pick example rollouts, and discuss failure modes and memorisation.
-- [ ] Fair comparison table across all models (from the saved out-of-fold predictions) and final
-      model selection (validation only).
-- [ ] Final test-set evaluation (once): the final model and all baselines.
-- [ ] Error analysis of the final model: per-class loss, confusion between similar events,
-      performance vs prefix length, calibration.
+- [x] Generation diagnostics with an n-gram reference generator (`NGram.rollout`, `10_generation`).
+- [ ] Re-run `10_generation` with A's deep rollouts; summary table, example rollouts, failure
+      modes and memorisation.
+- [x] Comparison table and error analysis for the baselines and LightGBM (`08`, `09`).
+- [ ] Add the deep models to the comparison (`08`) and make the final model selection
+      (validation only); redo the error analysis (`09`) if the final model changes.
+- [ ] Final test-set evaluation (once, after the deep models are in): the final model and all
+      baselines.
 
 ## Shared (both)
 - [ ] `scripts/` entry points plus a README "Reproducing" section. Test them on a clean clone.
