@@ -57,7 +57,9 @@ These define the shared interface for everything after, so they should be **reus
 - [x] **A, step 1:** sequence data pipeline (`src/eventflow/sequences.py`, `11_sequences_check`):
       windows of the last L events up to `last_row`, per-step inputs, scalers fitted on training
       folds only, no-future and hand checks.
-- [ ] **A, step 2:** GRU (`12_gru`): tuned on fold 0, 5 folds, logged, predictions saved.
+- [x] **A, step 2:** GRU (`src/eventflow/deep.py`, `12_gru`): tuned on fold 0, 5 folds, logged,
+      predictions saved. Final GRU (hidden 64, 2 layers) 1.4508 ± 0.0034 (5 folds), better than
+      LightGBM on all 5 folds (mean −0.029). Trained on an A100; predictions in `outputs/oof/gru.parquet`.
 - [ ] **A, step 3:** Transformer or TCN (`13_transformer`): same procedure.
 - [ ] **A, step 4:** deep ablations (context length, no sensors, no time gaps, one component off).
 - [ ] **A, step 5:** hand the log rows and saved predictions to B (Drive) for the comparison.
