@@ -60,7 +60,10 @@ These define the shared interface for everything after, so they should be **reus
 - [x] **A, step 2:** GRU (`src/eventflow/deep.py`, `12_gru`): tuned on fold 0, 5 folds, logged,
       predictions saved. Final GRU (hidden 64, 2 layers) 1.4508 ± 0.0034 (5 folds), better than
       LightGBM on all 5 folds (mean −0.029). Trained on an A100; predictions in `outputs/oof/gru.parquet`.
-- [ ] **A, step 3:** Transformer or TCN (`13_transformer`): same procedure.
+- [x] **A, step 3:** Transformer (`TransformerModel` in `src/eventflow/deep.py`, `13_transformer`): same
+      procedure. Final Transformer (d_model 128, 4 layers) 1.4228 ± 0.0021 (5 folds), better than the GRU
+      on all 5 folds (mean −0.028) and than LightGBM (mean −0.057). Trained on an A100; predictions in
+      `outputs/oof/transformer.parquet`.
 - [ ] **A, step 4:** deep ablations (context length, no sensors, no time gaps, one component off).
 - [ ] **A, step 5:** hand the log rows and saved predictions to B (Drive) for the comparison.
 - [ ] End of Phase 2: walk each other through your models and features (oral-exam prep).
