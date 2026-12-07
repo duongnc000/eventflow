@@ -23,8 +23,8 @@ from torch import nn
 from torch.nn import functional as F
 
 from eventflow.config import N_CLASSES, RANDOM_STATE
-from eventflow.sequences import (DEFAULT_WINDOW, N_NUMERIC, PAD_EVENT, StepEncoder, StepTable,
-                                 default_device, iterate_batches)
+from eventflow.sequences import (DEFAULT_WINDOW, N_NUMERIC, NUMERIC_INPUTS, PAD_EVENT, StepEncoder,
+                                 StepTable, default_device, iterate_batches)
 from eventflow.validation import holdout_sequences
 
 N_EVENT_INPUTS = N_CLASSES + 1          # event inputs 0..14: 0 = padding, 1..14 = the event classes
@@ -69,14 +69,18 @@ class TransformerNet(nn.Module):
     No causal mask is needed: every step of a window is at or before last_row, and only the last
     slot is read out. `window` is the longest window the slot embedding covers; shorter windows use
     its last slots, so the current event always has the same slot.
+
+    slot=False (ablation) leaves out the slot embedding. Attention then cannot tell the steps apart by
+    place: apart from the current event (the read-out slot), the window is an unordered set of steps,
+    unless an input such as `position` still carries the order.
     """
 
     def __init__(self, d_model: int = 64, layers: int = 2, heads: int = 4, ff: int = 128, emb: int = 32,
-                 dropout: float = 0.1, window: int = DEFAULT_WINDOW):
+                 dropout: float = 0.1, window: int = DEFAULT_WINDOW, slot: bool = True):
         super().__init__()
         self.embed = nn.Embedding(N_EVENT_INPUTS, emb, padding_idx=PAD_EVENT)
         self.inp = nn.Linear(emb + N_NUMERIC, d_model)
-        self.slot = nn.Embedding(window, d_model)
+        self.slot = nn.Embedding(window, d_model) if slot else None
         layer = nn.TransformerEncoderLayer(d_model, heads, dim_feedforward=ff, dropout=dropout,
                                            batch_first=True, norm_first=True)
         self.encoder = nn.TransformerEncoder(layer, layers, enable_nested_tensor=False)
@@ -86,7 +90,8 @@ class TransformerNet(nn.Module):
 
     def forward(self, events, numeric, mask):
         x = self.inp(torch.cat([self.embed(events), numeric], dim=-1))          # (B, L, d_model)
-        x = x + self.slot.weight[-events.shape[1]:]                              # last slot = last_row
+        if self.slot is not None:
+            x = x + self.slot.weight[-events.shape[1]:]                          # last slot = last_row
         x = self.encoder(x, src_key_padding_mask=~mask)                          # True = ignore (padding)
         return self.head(self.drop(self.norm(x[:, -1])))                         # (B, 14) logits
 
@@ -184,10 +189,14 @@ def _release_gpu_memory(device: torch.device) -> None:
 class SequenceModel:
     """Wraps a network factory into the shared fit / predict_proba interface.
 
-    make_net   () -> nn.Module taking (events, numeric, mask) and returning 14 logits
-    window     number of past events the network sees (L)
-    log_file   optional file that receives one line per epoch (progress of long runs)
-    the rest   training settings, passed to train_net
+    make_net     () -> nn.Module taking (events, numeric, mask) and returning 14 logits
+    window       number of past events the network sees (L)
+    drop_inputs  numeric inputs to switch off (ablations), names from sequences.NUMERIC_INPUTS, e.g.
+                 SENSOR_INPUTS or ["log_gap"]. They are set to 0 for every step (0 = the scaled
+                 typical value, also used for missing values), so they carry no information; the
+                 network keeps its shape.
+    log_file     optional file that receives one line per epoch (progress of long runs)
+    the rest     training settings, passed to train_net
 
     GPU memory is released after fit and predict_proba: PyTorch otherwise keeps it reserved, and on a
     4 GB card it built up over a tuning loop until it spilled into (much slower) system memory.
@@ -198,9 +207,13 @@ class SequenceModel:
 
     def __init__(self, make_net, window: int = DEFAULT_WINDOW, lr: float = 1e-3,
                  weight_decay: float = 0.01, batch_size: int = 512, max_epochs: int = 60,
-                 patience: int = 3, seed: int = RANDOM_STATE, device=None, verbose: bool = True,
-                 log_file=None):
+                 patience: int = 3, seed: int = RANDOM_STATE, drop_inputs=(), device=None,
+                 verbose: bool = True, log_file=None):
+        unknown = set(drop_inputs) - set(NUMERIC_INPUTS)
+        if unknown:
+            raise ValueError(f"unknown inputs {sorted(unknown)}; choose from {NUMERIC_INPUTS}")
         self.make_net, self.window = make_net, window
+        self.drop_inputs = [c for c in NUMERIC_INPUTS if c in set(drop_inputs)]
         self.train_params = {"lr": lr, "weight_decay": weight_decay, "batch_size": batch_size,
                              "max_epochs": max_epochs, "patience": patience, "seed": seed}
         self.device = torch.device(device) if device is not None else default_device()
@@ -208,14 +221,23 @@ class SequenceModel:
 
     @property
     def params(self) -> dict:
-        """Settings to log with cv.log(params=...)."""
-        return {"window": self.window, **self.train_params}
+        """Settings to log with cv.log(params=...). drop_inputs only appears when it is used, so the
+        settings (and tuning-cache keys) of the full models are unchanged."""
+        dropped = {"drop_inputs": self.drop_inputs} if self.drop_inputs else {}
+        return {"window": self.window, **self.train_params, **dropped}
+
+    def step_table(self, data: pd.DataFrame) -> StepTable:
+        """The step table with the fitted scaling (encoder_), and drop_inputs set to 0."""
+        table = self.encoder_.transform(data, self.device)
+        if self.drop_inputs:
+            table.numeric[:, [NUMERIC_INPUTS.index(c) for c in self.drop_inputs]] = 0.0
+        return table
 
     def fit(self, data: pd.DataFrame, examples: pd.DataFrame) -> "SequenceModel":
         start = time.perf_counter()
         torch.manual_seed(self.train_params["seed"])                # same initial weights and dropout
         self.encoder_ = StepEncoder().fit(data, examples)           # training-fold machines only
-        table = self.encoder_.transform(data, self.device)
+        table = self.step_table(data)
         fit_part, stop_part = holdout_sequences(examples)            # early stopping: 10% of training machines
         self.net_ = self.make_net().to(self.device)
         if self.log_file:
@@ -233,7 +255,7 @@ class SequenceModel:
         return self
 
     def predict_proba(self, data: pd.DataFrame, examples: pd.DataFrame) -> np.ndarray:
-        table = self.encoder_.transform(data, self.device)          # the training statistics, also for test
+        table = self.step_table(data)                               # the training statistics, also for test
         logits = predict_logits(self.net_, table, examples, self.window)
         proba = torch.softmax(logits.double(), dim=1).cpu().numpy()
         del table, logits
@@ -254,12 +276,15 @@ class GRUModel(SequenceModel):
 
 
 class TransformerModel(SequenceModel):
-    """Transformer encoder over the last `window` events (TransformerNet), e.g. TransformerModel(d_model=64)."""
+    """Transformer encoder over the last `window` events (TransformerNet), e.g. TransformerModel(d_model=64).
+
+    slot=False (ablation) leaves out the slot embedding; it only appears in params when switched off.
+    """
 
     def __init__(self, d_model: int = 64, layers: int = 2, heads: int = 4, ff: int = 128, emb: int = 32,
-                 dropout: float = 0.1, **train):
+                 dropout: float = 0.1, slot: bool = True, **train):
         self.net_params = {"d_model": d_model, "layers": layers, "heads": heads, "ff": ff, "emb": emb,
-                           "dropout": dropout}
+                           "dropout": dropout, **({} if slot else {"slot": False})}
         super().__init__(lambda: TransformerNet(window=self.window, **self.net_params), **train)
 
     @property
