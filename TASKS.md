@@ -64,20 +64,32 @@ These define the shared interface for everything after, so they should be **reus
       procedure. Final Transformer (d_model 128, 4 layers) 1.4228 ± 0.0021 (5 folds), better than the GRU
       on all 5 folds (mean −0.028) and than LightGBM (mean −0.057). Trained on an A100; predictions in
       `outputs/oof/transformer.parquet`.
-- [ ] **A, step 4:** deep ablations (context length, no sensors, no time gaps, one component off).
+- [x] **A, step 4:** deep ablations (`14_deep_ablations`, on the final Transformer, 5 folds each): order of
+      the history +0.218, window 16 +0.077 (32 +0.005, 64 ≈ 128), time gaps +0.016, sensors +0.011.
+      Logged as `transformer_<ablation>`; predictions in `outputs/oof/`.
 - [ ] **A, step 5:** hand the log rows and saved predictions to B (Drive) for the comparison.
 - [ ] End of Phase 2: walk each other through your models and features (oral-exam prep).
 
 ## Phase 3: Analysis and generation
 
 ### A
-- [ ] Train a reduced event (+ time-gap) model for rollouts.
-- [ ] Sample several continuations per held-out prefix (temperature/top-k sampling, not greedy).
+- [x] Train a reduced event (+ time-gap) model for rollouts. (`16_generator`): the final Transformer with only
+      event + position as inputs (events only, no gaps), trained on folds 2–4 like `10_generation`. Next-event log
+      loss on fold 0: 1.4601 (last-3 table 1.6462, full Transformer 1.4206). Saved as `outputs/models/generator.pt`
+      (`eventflow.deep.load_model`, also on a CPU).
+- [x] Sample several continuations per held-out prefix (temperature/top-k sampling, not greedy).
       Use the same signature as B's n-gram generator, `rollout(data, examples, n_steps, n_samples,
       greedy, seed)` -> event codes of shape (len(examples) * n_samples, n_steps), so B's
       diagnostics in `10_generation` compare both generators without changes.
-- [ ] Re-check "loss by prefix length" (02_validation, Section 3) for the long-context deep models:
+      (`SequenceModel.rollout`, plus `temperature`): 1,300 fold-0 prefixes × 3 × 30 events at T=1, T=0.7 and
+      greedy, in `outputs/generation/*.parquet`. T=1 is at the real-vs-real level on event mix, pairs and triples
+      (0.0005 / 0.0037 / 0.0434), with copy rate and nearest-neighbour similarity close to real, and it keeps the
+      spacing of maintenance checks (hazard rising after ~20 events), which the last-3 table cannot.
+- [x] Re-check "loss by prefix length" (02_validation, Section 3) for the long-context deep models:
       if they improve with longer prefixes, compare the primary metric with the length-matched one.
+      (`15_prefix_length`): no trend. Against the last-3 table, the Transformer's gain changes by −0.004 from
+      prefixes 90–120 to 180–220 (fold std about 0.004), the GRU's by −0.001; length-matched minus primary is
+      −0.0005 (Transformer) and −0.0003 (GRU). The unweighted primary metric stays.
 
 ### B
 - [x] Generation diagnostics with an n-gram reference generator (`NGram.rollout`, `10_generation`).

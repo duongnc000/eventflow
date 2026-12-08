@@ -23,11 +23,13 @@ from torch import nn
 from torch.nn import functional as F
 
 from eventflow.config import N_CLASSES, RANDOM_STATE
-from eventflow.sequences import (DEFAULT_WINDOW, N_NUMERIC, NUMERIC_INPUTS, PAD_EVENT, StepEncoder,
-                                 StepTable, default_device, iterate_batches)
+from eventflow.sequences import (DEFAULT_WINDOW, MAX_SEQ_LEN, N_NUMERIC, NUMERIC_INPUTS, PAD_EVENT,
+                                 StepEncoder, StepTable, default_device, gather_windows, iterate_batches)
 from eventflow.validation import holdout_sequences
 
 N_EVENT_INPUTS = N_CLASSES + 1          # event inputs 0..14: 0 = padding, 1..14 = the event classes
+GENERATION_INPUTS = ["position"]        # the only numeric input still known for generated events (rollout)
+POSITION = NUMERIC_INPUTS.index("position")
 
 
 # ---------------------------------------------------------------------------------------- networks
@@ -203,6 +205,10 @@ class SequenceModel:
 
     After fit: encoder_ (scaling statistics), net_ (best weights), history_ (per epoch),
     best_epoch_, seconds_.
+
+    Generation (Phase 3): rollout writes continuations like NGram.rollout, for a reduced model whose
+    numeric inputs are only GENERATION_INPUTS (everything else in drop_inputs). save / load_model
+    keep a fitted model in one file.
     """
 
     def __init__(self, make_net, window: int = DEFAULT_WINDOW, lr: float = 1e-3,
@@ -261,6 +267,97 @@ class SequenceModel:
         del table, logits
         _release_gpu_memory(self.device)
         return proba
+
+    # ------------------------------------------------------------------------------- generation
+
+    @torch.no_grad()
+    def rollout(self, data: pd.DataFrame, examples: pd.DataFrame, n_steps: int = 20, n_samples: int = 1,
+                greedy: bool = False, seed: int = RANDOM_STATE, temperature: float = 1.0,
+                batch_size: int = 4096) -> np.ndarray:
+        """Write the next `n_steps` events after each example's history, one at a time.
+
+        Same call and output as NGram.rollout (baselines.py): event codes, shape
+        (len(examples) * n_samples, n_steps); the n_samples continuations of one example are next to
+        each other. Each step: the network predicts the next event from the current window, one event
+        is drawn from softmax(logits / temperature) (or the most likely one if greedy=True), and the
+        window moves one step: the oldest step drops out, the drawn event comes in (append_step).
+
+        Only for a model whose inputs are all known for an event it wrote itself: the event and its
+        position (GENERATION_INPUTS). Severity, time gap and sensors of a generated event are unknown,
+        so they must be in drop_inputs (the reduced generation model); otherwise this raises.
+        """
+        needed = [c for c in NUMERIC_INPUTS if c not in self.drop_inputs and c not in GENERATION_INPUTS]
+        if needed:
+            raise ValueError(f"rollout needs a model without the inputs {needed}: they are unknown for "
+                             f"generated events (pass them in drop_inputs)")
+        if not greedy and temperature <= 0:
+            raise ValueError("temperature must be > 0 (or use greedy=True)")
+        table = self.step_table(data)
+        rows = torch.as_tensor(np.repeat(examples["last_row"].to_numpy(), n_samples), dtype=torch.int64,
+                               device=self.device)
+        gen = torch.Generator(device=self.device).manual_seed(seed)
+        out = torch.empty(len(rows), n_steps, dtype=torch.int64, device=self.device)
+        was_training = self.net_.training
+        self.net_.eval()
+        for start in range(0, len(rows), batch_size):
+            last = rows[start:start + batch_size]
+            events, numeric, mask = gather_windows(table, last, self.window)
+            index = last - table.seq_start[last]                      # event_index of each last_row
+            for step in range(n_steps):
+                logits = self.net_(events, numeric, mask)
+                if greedy:
+                    nxt = logits.argmax(dim=1)
+                else:
+                    proba = torch.softmax(logits.double() / temperature, dim=1)
+                    nxt = torch.multinomial(proba, 1, generator=gen).squeeze(1)
+                out[start:start + len(last), step] = nxt
+                events, numeric, mask = append_step(events, numeric, mask, nxt, index + step + 1)
+        self.net_.train(was_training)
+        del table
+        _release_gpu_memory(self.device)
+        return out.cpu().numpy()
+
+    # ------------------------------------------------------------------------------ save / load
+
+    def save(self, path) -> None:
+        """Save a fitted model (settings, scaling statistics, network weights) to one file; load_model
+        reads it back, also on a machine without a GPU."""
+        torch.save({"class": type(self).__name__, "params": self.params,
+                    "center": {k: float(v) for k, v in self.encoder_.center_.items()},
+                    "scale": {k: float(v) for k, v in self.encoder_.scale_.items()},
+                    "clip": float(self.encoder_.clip), "best_epoch": self.best_epoch_,
+                    "state_dict": {k: v.detach().cpu() for k, v in self.net_.state_dict().items()}}, path)
+
+
+def append_step(events: torch.Tensor, numeric: torch.Tensor, mask: torch.Tensor, codes: torch.Tensor,
+                event_index: torch.Tensor):
+    """Move windows one step on: drop the oldest step and add one new last step per window.
+
+    codes        class codes (0..13) of the new events
+    event_index  their place in the sequence; the new step gets the inputs a real event there would
+                 have in a reduced model's step table: position = event_index / MAX_SEQ_LEN, every
+                 other numeric input 0 (switched off)
+    """
+    new_numeric = torch.zeros(len(codes), 1, numeric.shape[2], dtype=numeric.dtype, device=numeric.device)
+    new_numeric[:, 0, POSITION] = (event_index.double() / MAX_SEQ_LEN).to(numeric.dtype)
+    return (torch.cat([events[:, 1:], (codes + 1)[:, None]], dim=1),
+            torch.cat([numeric[:, 1:], new_numeric], dim=1),
+            torch.cat([mask[:, 1:], torch.ones_like(mask[:, :1])], dim=1))
+
+
+def load_model(path, device=None, verbose: bool = False) -> SequenceModel:
+    """Read back a model written by SequenceModel.save, ready for predict_proba and rollout."""
+    saved = torch.load(path, map_location="cpu", weights_only=True)
+    cls = {"GRUModel": GRUModel, "TransformerModel": TransformerModel}[saved["class"]]
+    model = cls(**saved["params"], device=device, verbose=verbose)
+    model.encoder_ = StepEncoder(clip=saved["clip"])
+    model.encoder_.center_ = pd.Series(saved["center"])[NUMERIC_INPUTS]
+    model.encoder_.scale_ = pd.Series(saved["scale"])[NUMERIC_INPUTS]
+    model.net_ = model.make_net().to(model.device)
+    model.net_.load_state_dict(saved["state_dict"])
+    model.net_.eval()
+    model.best_epoch_ = saved["best_epoch"]
+    return model
 
 
 class GRUModel(SequenceModel):
