@@ -78,8 +78,11 @@ These define the shared interface for everything after, so they should be **reus
       Use the same signature as B's n-gram generator, `rollout(data, examples, n_steps, n_samples,
       greedy, seed)` -> event codes of shape (len(examples) * n_samples, n_steps), so B's
       diagnostics in `10_generation` compare both generators without changes.
-- [ ] Re-check "loss by prefix length" (02_validation, Section 3) for the long-context deep models:
+- [x] Re-check "loss by prefix length" (02_validation, Section 3) for the long-context deep models:
       if they improve with longer prefixes, compare the primary metric with the length-matched one.
+      (`15_prefix_length`): no trend. Against the last-3 table, the Transformer's gain changes by −0.004 from
+      prefixes 90–120 to 180–220 (fold std about 0.004), the GRU's by −0.001; length-matched minus primary is
+      −0.0005 (Transformer) and −0.0003 (GRU). The unweighted primary metric stays.
 
 ### B
 - [x] Generation diagnostics with an n-gram reference generator (`NGram.rollout`, `10_generation`).
