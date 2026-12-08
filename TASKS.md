@@ -64,7 +64,9 @@ These define the shared interface for everything after, so they should be **reus
       procedure. Final Transformer (d_model 128, 4 layers) 1.4228 ± 0.0021 (5 folds), better than the GRU
       on all 5 folds (mean −0.028) and than LightGBM (mean −0.057). Trained on an A100; predictions in
       `outputs/oof/transformer.parquet`.
-- [ ] **A, step 4:** deep ablations (context length, no sensors, no time gaps, one component off).
+- [x] **A, step 4:** deep ablations (`14_deep_ablations`, on the final Transformer, 5 folds each): order of
+      the history +0.218, window 16 +0.077 (32 +0.005, 64 ≈ 128), time gaps +0.016, sensors +0.011.
+      Logged as `transformer_<ablation>`; predictions in `outputs/oof/`.
 - [ ] **A, step 5:** hand the log rows and saved predictions to B (Drive) for the comparison.
 - [ ] End of Phase 2: walk each other through your models and features (oral-exam prep).
 
