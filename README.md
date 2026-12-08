@@ -85,4 +85,4 @@ As the course policy allows, we used Claude (Anthropic) and ChatGPT during the p
 we submit, and every reported experiment was run by us.
 
 - **Truong Gia Nam:** Claude and ChatGPT, for brainstorming methods; reviewing and debugging code; reviewing pull requests; and fixing/editing the wording of the report (`src/eventflow/baselines.py`, `src/eventflow/features.py`, `src/eventflow/lgbm.py`, `src/eventflow/gen_metrics.py`, notebooks `03`, `07`, `08`, `09`, `10`, `17`).
-- **Nguyen Canh Duong:** [Duong: tools used, what for, and which files].
+- **Nguyen Canh Duong:** Claude (Claude Code), for planning experiments; writing, reviewing and debugging code; building and checking notebooks; and editing the wording of notebook text and the report (`src/eventflow/data.py`, `src/eventflow/validation.py`, `src/eventflow/sequences.py`, `src/eventflow/deep.py`, notebooks `01`, `02`, `11`–`16`, and Part B of `17`).
