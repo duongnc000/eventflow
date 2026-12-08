@@ -13,6 +13,7 @@ Requires Python 3.13. Recommended: [uv](https://docs.astral.sh/uv/).
 uv sync                      # creates .venv and installs everything from uv.lock
 # or, with plain pip:
 pip install -r requirements.txt
+pip install -e .             # the project's own code (src/eventflow), imported by the notebooks
 ```
 
 Put the three course CSVs in [data/](data/) (see [data/README.md](data/README.md)).
@@ -31,13 +32,14 @@ Run a notebook from the command line (or open it and "Run All"):
 
 | Step | Notebook(s) | Produces | Hardware |
 | --- | --- | --- | --- |
+| 0 | `00_baseline_template` | the course's template baseline (current-row logistic regression), for reference only | CPU |
 | 1 | `01_eda` | data analysis and `eda_*` figures | CPU |
 | 2 | `02_validation` | practice questions (cuts 90-220), the 5 folds, metric checks | CPU |
 | 3 | `03_baselines` | the 6 baselines | CPU |
 | 4 | `05_gen_metrics_check`, `06_features_check`, `11_sequences_check` | checks of the generation metrics, the features and the event windows | CPU |
 | 5 | `07_lightgbm` | LightGBM tuning, feature-group ablation, final LightGBM (`lgbm_4groups`) | CPU |
 | 6 | `12_gru`, `13_transformer` | tuning and 5-fold runs of the deep models | GPU |
-| 7 | `14_deep_ablations` | Transformer ablations | GPU |
+| 7 | `14_deep_ablations` | Transformer ablations; the report's ablation figure for both models (Section 3b, CPU, needs step 5) | GPU |
 | 8 | `08_model_comparison`, `09_error_analysis`, `15_prefix_length` | comparison table, error analysis, calibration figure, loss by prefix length (needs steps 3, 5, 6) | CPU |
 | 9 | `16_generator` | reduced Transformer generator and its rollouts (`outputs/generation/`) | GPU |
 | 10 | `10_generation` | generation diagnostics for the lookup tables and the Transformer (needs step 9) | CPU |
