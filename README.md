@@ -38,7 +38,7 @@ Run a notebook from the command line (or open it and "Run All"):
 | 5 | `07_lightgbm` | LightGBM tuning, feature-group ablation, final LightGBM (`lgbm_4groups`) | CPU |
 | 6 | `12_gru`, `13_transformer` | tuning and 5-fold runs of the deep models | GPU |
 | 7 | `14_deep_ablations` | Transformer ablations | GPU |
-| 8 | `08_model_comparison`, `09_error_analysis`, `15_prefix_length` | comparison table, error analysis, calibration figure (needs steps 3, 5, 6) | CPU |
+| 8 | `08_model_comparison`, `09_error_analysis`, `15_prefix_length` | comparison table, error analysis, calibration figure, loss by prefix length (needs steps 3, 5, 6) | CPU |
 | 9 | `16_generator` | reduced Transformer generator and its rollouts (`outputs/generation/`) | GPU |
 | 10 | `10_generation` | generation diagnostics for the lookup tables and the Transformer (needs step 9) | CPU |
 | 11 | `17_test_eval` | final test scores (`experiments/test_results.csv`), run once at the end | Part A CPU, Part B GPU |
@@ -81,8 +81,8 @@ See [TASKS.md](TASKS.md) for who does what.
 
 ## AI use
 
-As the course policy allows, we used Claude (Anthropic) and Chatgpt during the project. We read, ran and checked everything
+As the course policy allows, we used Claude (Anthropic) and ChatGPT during the project. We read, ran and checked everything
 we submit, and every reported experiment was run by us.
 
-- **Truong Gia Nam:** Claude and ChatGPT, for brainstorming methods; reviewing and debugging code; reviewing pull requests; and fixing/editing the wording of the report (`src eventflow/baselines.py`, `src/eventflow/features.py`, `src/eventflow/lgbm.py`, `src/eventflow/gen_metrics.py`, notebooks `03`, `07`, `08`, `09`, `10`, `17`).
+- **Truong Gia Nam:** Claude and ChatGPT, for brainstorming methods; reviewing and debugging code; reviewing pull requests; and fixing/editing the wording of the report (`src/eventflow/baselines.py`, `src/eventflow/features.py`, `src/eventflow/lgbm.py`, `src/eventflow/gen_metrics.py`, notebooks `03`, `07`, `08`, `09`, `10`, `17`).
 - **Nguyen Canh Duong:** [Duong: tools used, what for, and which files].

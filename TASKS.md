@@ -102,7 +102,7 @@ These define the shared interface for everything after, so they should be **reus
       baselines.
 
 ## Shared (both)
-- [x] `scripts/` entry points plus a README "Reproducing" section. Test them on a clean clone.
+- [x] README "Reproducing" section: the numbered notebooks are the entry points (no `scripts/`).
 - [ ] Report (5–8 pages): each person drafts their own sections, the other reviews them;
       B leads the structure and final editing.
 - [ ] Slides (B leads): include at least one rollout and the generation diagnostics.
