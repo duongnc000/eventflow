@@ -98,7 +98,7 @@ These define the shared interface for everything after, so they should be **reus
 - [x] Comparison table and error analysis for the baselines and LightGBM (`08`, `09`).
 - [x] Add the deep models to the comparison (`08`) and make the final model selection
       (validation only); redo the error analysis (`09`) if the final model changes.
-- [ ] Final test-set evaluation (once, after the deep models are in): the final model and all
+- [x] Final test-set evaluation (once, after the deep models are in): the final model and all
       baselines.
 
 ## Shared (both)
