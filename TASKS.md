@@ -93,16 +93,16 @@ These define the shared interface for everything after, so they should be **reus
 
 ### B
 - [x] Generation diagnostics with an n-gram reference generator (`NGram.rollout`, `10_generation`).
-- [ ] Re-run `10_generation` with A's deep rollouts; summary table, example rollouts, failure
+- [x] Re-run `10_generation` with A's deep rollouts; summary table, example rollouts, failure
       modes and memorisation.
 - [x] Comparison table and error analysis for the baselines and LightGBM (`08`, `09`).
-- [ ] Add the deep models to the comparison (`08`) and make the final model selection
+- [x] Add the deep models to the comparison (`08`) and make the final model selection
       (validation only); redo the error analysis (`09`) if the final model changes.
 - [ ] Final test-set evaluation (once, after the deep models are in): the final model and all
       baselines.
 
 ## Shared (both)
-- [ ] `scripts/` entry points plus a README "Reproducing" section. Test them on a clean clone.
+- [x] `scripts/` entry points plus a README "Reproducing" section. Test them on a clean clone.
 - [ ] Report (5–8 pages): each person drafts their own sections, the other reviews them;
       B leads the structure and final editing.
 - [ ] Slides (B leads): include at least one rollout and the generation diagnostics.
