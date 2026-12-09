@@ -79,8 +79,6 @@ outputs/                caches, checkpoints, predictions, rollouts (git-ignored,
 - Log every run you might report with `eventflow.tracking.log_experiment(...)`.
 - Fixed seed: `RANDOM_STATE = 2210` in `config.py`.
 
-See [TASKS.md](TASKS.md) for who does what.
-
 ## AI use
 
 As the course policy allows, we used Claude (Anthropic) and ChatGPT during the project. We read, ran and checked everything

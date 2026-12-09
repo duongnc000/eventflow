@@ -1,6 +1,6 @@
 """Simple baseline models: the reference rows for the final comparison table.
 
-Every model has the same two methods (the shared model interface in TASKS.md):
+Every model has the same two methods (the shared model interface, see validation.py):
     fit(data, train_examples)       learn from the training examples, return the model itself
     predict_proba(data, examples)   array (n_examples, 14), columns in config.EVENT_CLASSES order
 
